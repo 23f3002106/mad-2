@@ -1,1 +1,1 @@
-# mad-2
+Hospital Management System V2 is a web application that manages patients, doctors, appointments, and treatment records with role-based access for Admin, Doctor, and Patient. The system includes appointment scheduling, medical history tracking, Redis caching, and Celery background jobs for reminders and reports.

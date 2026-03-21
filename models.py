@@ -1,0 +1,61 @@
+from flask_sqlalchemy import SQLAlchemy
+from datetime import datetime
+
+db = SQLAlchemy()
+class User(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    username = db.Column(db.String(50), unique=True, nullable=False)
+    password = db.Column(db.String(200), nullable=False)
+    role = db.Column(db.String(20))
+
+    doctor = db.relationship('Doctor', backref='user', uselist=False)
+    patient = db.relationship('Patient', backref='user', uselist=False)
+
+class Department(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100))
+    description = db.Column(db.String(200))
+
+    doctors = db.relationship('Doctor', backref='department')
+
+class Doctor(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    dept_id = db.Column(db.Integer, db.ForeignKey('department.id'))
+    specialization = db.Column(db.String(100))
+    experience = db.Column(db.Integer)
+    availability = db.relationship('Availability', backref='doctor')
+
+    appointments = db.relationship('Appointment', backref='doctor')
+
+class Patient(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    contact = db.Column(db.String(15))
+    address = db.Column(db.String(200))
+
+    appointments = db.relationship('Appointment', backref='patient')
+
+class Availability(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    doctor_id = db.Column(db.Integer, db.ForeignKey('doctor.id'))
+    date = db.Column(db.Date)
+    time_slot = db.Column(db.String(50))
+
+class Appointment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    doctor_id = db.Column(db.Integer, db.ForeignKey('doctor.id'))
+    patient_id = db.Column(db.Integer, db.ForeignKey('patient.id'))
+    date = db.Column(db.Date)
+    time_slot = db.Column(db.String(50))
+    status = db.Column(db.String(20))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    treatment = db.relationship('Treatment', backref='appointment', uselist=False)
+
+class Treatment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    appointment_id = db.Column(db.Integer, db.ForeignKey('appointment.id'))
+    diagnosis = db.Column(db.String(500))
+    prescription = db.Column(db.String(500))
+    notes = db.Column(db.String(500))
