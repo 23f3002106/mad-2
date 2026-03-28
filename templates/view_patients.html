@@ -1,0 +1,14 @@
+{% for p in patients %}
+    <p>
+        ID: {{ p.id }} |
+        Name: {{ p.user.username }} |
+        Contact: {{ p.contact }} |
+        Address: {{ p.address }} |
+        Status: {{ "BLACKLISTED" if p.blacklisted else "ACTIVE" }}
+
+        <a href="/blacklist_patient/{{ p.id }}">Blacklist</a>
+        <a href="/remove_patient/{{ p.id }}">Remove</a>
+    </p>
+{% endfor %}
+
+<a href="/admin">Back</a>

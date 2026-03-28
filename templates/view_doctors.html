@@ -1,0 +1,15 @@
+{% for d in doctors %}
+    <p>
+        ID: {{ d.id }} |
+        Name: {{ d.user.username }} |
+        Specialization: {{ d.specialization }} |
+        Experience: {{ d.experience }} |
+        Status: {{ "BLACKLISTED" if d.blacklisted else "ACTIVE" }}
+
+        <a href="/update_doctor/{{ d.id }}">Edit</a>
+        <a href="/blacklist_doctor/{{ d.id }}">Blacklist</a>
+        <a href="/remove_doctor/{{ d.id }}">Remove</a>
+    </p>
+{% endfor %}
+
+<a href="/admin">Back</a>

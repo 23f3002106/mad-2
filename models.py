@@ -42,7 +42,7 @@ class Doctor(db.Model):
     specialization = db.Column(db.String(100))
     experience = db.Column(db.Integer)
     availability = db.relationship('Availability', backref='doctor')
-
+    blacklisted = db.Column(db.Boolean, default=False)
     appointments = db.relationship('Appointment', backref='doctor')
 
 class Patient(db.Model):
@@ -50,7 +50,7 @@ class Patient(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'))
     contact = db.Column(db.String(15))
     address = db.Column(db.String(200))
-
+    blacklisted = db.Column(db.Boolean, default=False)
     appointments = db.relationship('Appointment', backref='patient')
 
 class Availability(db.Model):

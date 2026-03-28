@@ -1,0 +1,14 @@
+<h2>Appointments</h2>
+
+{% for a in appointments %}
+    <p>
+        Appointment ID: {{ a.id }} |
+        Doctor ID: {{ a.doctor_id }} |
+        Patient ID: {{ a.patient_id }} |
+        Date: {{ a.date }} |
+        Time: {{ a.time_slot }} |
+        Status: {{ a.status }}
+    </p>
+{% endfor %}
+
+<a href="/admin">Back</a>

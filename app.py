@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, redirect
 import os
-from models import db, User, Role, Patient
+from sqlalchemy import or_
+from models import db, User, Role, Patient ,Doctor , Appointment 
 from flask_security import Security, SQLAlchemyUserDatastore, login_user, login_required, roles_required, current_user, logout_user
 from flask_security.utils import hash_password, verify_password
 
@@ -47,6 +48,10 @@ def login():
 
         user = user_datastore.find_user(username=username)
         if user and verify_password(password, user.password):
+            if user.doctor and user.doctor.blacklisted:
+                return "Doctor is blacklisted"
+            if user.patient and user.patient.blacklisted:
+                return "Patient is blacklisted"
             login_user(user)
 
             if user.has_role('Admin'):
@@ -55,7 +60,7 @@ def login():
                 return redirect('/doctor')
             elif user.has_role('Patient'):
                 return redirect('/patient')
-
+            
         return "Invalid Username or Password"
 
     return render_template('login.html')
@@ -96,7 +101,11 @@ def logout():
 @login_required
 @roles_required('Admin')
 def admin_dashboard():
-    return render_template('admin_dashboard.html')
+    total_doctors = Doctor.query.count()
+    total_patients = Patient.query.count()
+    total_appointments = Appointment.query.count()
+
+    return render_template("admin_dashboard.html",doctors=total_doctors,patients=total_patients,appointments=total_appointments)
 
 @app.route('/doctor')
 @login_required
@@ -104,11 +113,147 @@ def admin_dashboard():
 def doctor_dashboard():
     return render_template('doctor_dashboard.html')
 
+@app.route('/add_doctor', methods=['GET', 'POST'])
+@login_required
+@roles_required('Admin')
+def add_doctor():
+    if request.method == 'POST':
+        username = request.form['username']
+        password = request.form['password']
+        specialization = request.form['specialization']
+        experience = request.form['experience']
+        email = request.form['email']
+
+        user = user_datastore.create_user(
+            username=username,
+            email=email,
+            password=hash_password(password),
+            roles=['Doctor'],
+            active=True
+        )
+        db.session.commit()
+        doctor = Doctor(user_id=user.id,specialization=specialization,experience=experience)
+        db.session.add(doctor)
+        db.session.commit()
+
+        return redirect('/admin')
+    return render_template("add_doctor.html")
+
+@app.route('/view_doctors')
+@login_required
+@roles_required('Admin')
+def view_doctors():
+    doctors = Doctor.query.all()
+    return render_template("view_doctors.html", doctors=doctors)
+
+@app.route('/search_doctor', methods=['GET', 'POST'])
+@login_required
+@roles_required('Admin')
+def search_doctor():
+    if request.method == 'POST':
+        search = request.form['search']
+        doctors = Doctor.query.filter(
+            or_(
+                Doctor.specialization.contains(search),
+                Doctor.user.has(User.username.contains(search))
+            )
+        ).all()
+        return render_template("view_doctors.html", doctors=doctors)
+    return render_template("search_doctor.html")
+
+@app.route('/update_doctor/<int:id>', methods=['GET', 'POST'])
+@login_required
+@roles_required('Admin')
+def update_doctor(id):
+    doctor = Doctor.query.get(id)
+
+    if request.method == 'POST':
+        doctor.specialization = request.form['specialization']
+        doctor.experience = request.form['experience']
+        db.session.commit()
+        return redirect('/view_doctors')
+    return render_template('update_doctor.html', doctor=doctor)
+
+@app.route('/remove_doctor/<int:id>')
+@login_required
+@roles_required('Admin')
+def remove_doctor(id):
+    doctor = Doctor.query.get(id)
+    for appt in doctor.appointments:
+        if appt.treatment:
+            db.session.delete(appt.treatment)
+        db.session.delete(appt)
+
+    for avail in doctor.availability:
+        db.session.delete(avail)
+
+    user = User.query.get(doctor.user_id)
+    db.session.delete(doctor)
+    db.session.delete(user)
+    db.session.commit()
+    return redirect('/view_doctors')
+
+@app.route('/blacklist_doctor/<int:id>')
+@login_required
+@roles_required('Admin')
+def blacklist_doctor(id):
+    doctor = Doctor.query.get(id)
+    doctor.blacklisted = True
+    db.session.commit()
+    return redirect('/view_doctors')
+
 @app.route('/patient')
 @login_required
 @roles_required('Patient')
 def patient_dashboard():
     return render_template('patient_dashboard.html')
+
+@app.route('/search_patient', methods=['GET', 'POST'])
+@login_required
+@roles_required('Admin')
+def search_patient():
+    if request.method == 'POST':
+        search = request.form['search']
+        patients = Patient.query.filter(
+            or_(
+                Patient.contact.contains(search),
+                Patient.address.contains(search),
+                Patient.id.contains(search)
+            )
+        ).all()
+        return render_template("view_patients.html", patients=patients)
+    return render_template("search_patient.html")
+
+@app.route('/appointments')
+@login_required
+@roles_required('Admin')
+def view_appointments():
+    appointments = Appointment.query.all()
+    return render_template("appointments.html", appointments=appointments)
+
+@app.route('/remove_patient/<int:id>')
+@login_required
+@roles_required('Admin')
+def remove_patient(id):
+    patient = Patient.query.get(id)
+    for appt in patient.appointments:
+        if appt.treatment:
+            db.session.delete(appt.treatment)
+        db.session.delete(appt)
+    user = User.query.get(patient.user_id)
+    db.session.delete(patient)
+    db.session.delete(user)
+    db.session.commit()
+    return redirect('/admin')
+
+@app.route('/blacklist_patient/<int:id>')
+@login_required
+@roles_required('Admin')
+def blacklist_patient(id):
+    patient = Patient.query.get(id)
+    patient.blacklisted = True
+    db.session.commit()
+    return redirect('/admin')
 
 @app.route('/')
 def home():
