@@ -1,9 +1,10 @@
 from flask import Flask, render_template, request, redirect
 import os
 from sqlalchemy import or_
-from models import db, User, Role, Patient ,Doctor , Appointment 
+from models import db, User, Role, Patient ,Doctor , Appointment ,Treatment , Availability
 from flask_security import Security, SQLAlchemyUserDatastore, login_user, login_required, roles_required, current_user, logout_user
 from flask_security.utils import hash_password, verify_password
+from datetime import date, timedelta , datetime
 
 app = Flask(__name__)
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -111,7 +112,16 @@ def admin_dashboard():
 @login_required
 @roles_required('Doctor')
 def doctor_dashboard():
-    return render_template('doctor_dashboard.html')
+    doctor = current_user.doctor
+
+    today = date.today()
+    week = today + timedelta(days=7)
+
+    today_appointments = Appointment.query.filter(Appointment.doctor_id == doctor.id,Appointment.date == today).all()
+
+    week_appointments = Appointment.query.filter(Appointment.doctor_id == doctor.id,Appointment.date >= today,Appointment.date <= week).all()
+
+    return render_template("doctor_dashboard.html",today_appointments=today_appointments,week_appointments=week_appointments)
 
 @app.route('/add_doctor', methods=['GET', 'POST'])
 @login_required
@@ -193,6 +203,25 @@ def remove_doctor(id):
     db.session.commit()
     return redirect('/view_doctors')
 
+@app.route('/availability', methods=['GET', 'POST'])
+@login_required
+@roles_required('Doctor')
+def availability():
+    doctor = current_user.doctor
+
+    if request.method == 'POST':
+        selected_date = request.form['date']
+        time_slot = request.form['time']
+        selected_date = datetime.strptime(selected_date, "%Y-%m-%d").date()
+        avail = Availability(doctor_id=doctor.id,date=selected_date,time_slot=time_slot)
+        db.session.add(avail)
+        db.session.commit()
+
+        return redirect('/doctor')
+    dates = [date.today() + timedelta(days=i) for i in range(7)]
+
+    return render_template("availability.html", dates=dates)
+
 @app.route('/blacklist_doctor/<int:id>')
 @login_required
 @roles_required('Admin')
@@ -201,6 +230,20 @@ def blacklist_doctor(id):
     doctor.blacklisted = True
     db.session.commit()
     return redirect('/view_doctors')
+
+@app.route('/my_patients')
+@login_required
+@roles_required('Doctor')
+def my_patients():
+    doctor = current_user.doctor
+    appointments = Appointment.query.filter_by(doctor_id=doctor.id).all()
+    patient_ids = set()
+    patients = []
+    for a in appointments:
+        if a.patient_id not in patient_ids:
+            patient_ids.add(a.patient_id)
+            patients.append(a.patient)
+    return render_template("my_patients.html", patients=patients)
 
 @app.route('/patient')
 @login_required
@@ -224,12 +267,54 @@ def search_patient():
         return render_template("view_patients.html", patients=patients)
     return render_template("search_patient.html")
 
+@app.route('/patient_history/<int:patient_id>')
+@login_required
+@roles_required('Doctor')
+def patient_history(patient_id):
+    appointments = Appointment.query.filter_by(
+        patient_id=patient_id
+    ).all()
+
+    return render_template("patient_history.html", appointments=appointments)
+
 @app.route('/appointments')
 @login_required
 @roles_required('Admin')
 def view_appointments():
     appointments = Appointment.query.all()
     return render_template("appointments.html", appointments=appointments)
+
+@app.route('/update_status/<int:id>/<string:status>')
+@login_required
+@roles_required('Doctor')
+def update_status(id, status):
+    appointment = Appointment.query.get(id)
+    appointment.status = status
+    db.session.commit()
+    return redirect('/doctor')
+
+@app.route('/add_treatment/<int:id>', methods=['GET', 'POST'])
+@login_required
+@roles_required('Doctor')
+def add_treatment(id):
+    appointment = Appointment.query.get(id)
+
+    if request.method == 'POST':
+        diagnosis = request.form['diagnosis']
+        prescription = request.form['prescription']
+        notes = request.form['notes']
+
+        treatment = Treatment(
+            appointment_id=id,
+            diagnosis=diagnosis,
+            prescription=prescription,
+            notes=notes
+        )
+        db.session.add(treatment)
+        db.session.commit()
+        return redirect('/doctor')
+
+    return render_template('add_treatment.html', appointment=appointment)
 
 @app.route('/remove_patient/<int:id>')
 @login_required

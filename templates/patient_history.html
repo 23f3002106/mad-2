@@ -1,0 +1,14 @@
+<h2>Patient History</h2>
+
+{% for a in appointments %}
+    <p>
+        Date: {{ a.date }} |
+        Status: {{ a.status }}
+
+        {% if a.treatment %}
+            <br>Diagnosis: {{ a.treatment.diagnosis }}
+            <br>Prescription: {{ a.treatment.prescription }}
+            <br>Notes: {{ a.treatment.notes }}
+        {% endif %}
+    </p>
+{% endfor %}

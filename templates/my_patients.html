@@ -1,0 +1,11 @@
+<h2>My Patients</h2>
+
+{% for p in patients %}
+    <p>
+        {{ p.user.username }} |
+        {{ p.contact }} |
+        {{ p.address }}
+
+        <a href="/patient_history/{{ p.id }}">View History</a>
+    </p>
+{% endfor %}

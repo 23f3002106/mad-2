@@ -1,2 +1,30 @@
-<h1>Doctor Dashboard</h1>
-<a href="/logout">Logout</a>
+<h2>Doctor Dashboard</h2>
+
+<a href="/availability">Set Availability</a><br>
+<a href="/my_patients">My Patients</a><br>
+<a href="/logout">Logout</a><br><br>
+
+<h3>Today's Appointments</h3>
+{% for a in today_appointments %}
+    <p>
+        {{ a.patient.user.username }} |
+        {{ a.date }} |
+        {{ a.time_slot }} |
+        {{ a.status }}
+
+        <a href="/update_status/{{ a.id }}/Completed">Complete</a>
+        <a href="/update_status/{{ a.id }}/Cancelled">Cancel</a>
+        <a href="/add_treatment/{{ a.id }}">Add Treatment</a>
+        <a href="/patient_history/{{ a.patient_id }}">History</a>
+    </p>
+{% endfor %}
+
+<h3>This Week</h3>
+{% for a in week_appointments %}
+    <p>
+        {{ a.patient.user.username }} |
+        {{ a.date }} |
+        {{ a.time_slot }} |
+        {{ a.status }}
+    </p>
+{% endfor %}
