@@ -210,17 +210,18 @@ def availability():
     doctor = current_user.doctor
 
     if request.method == 'POST':
-        selected_date = request.form['date']
+        selected_date = datetime.strptime(request.form['date'], "%Y-%m-%d").date()
         time_slot = request.form['time']
-        selected_date = datetime.strptime(selected_date, "%Y-%m-%d").date()
+        if selected_date < date.today() or selected_date > date.today() + timedelta(days=7):
+            return "You can only add availability for next 7 days"
+        
         avail = Availability(doctor_id=doctor.id,date=selected_date,time_slot=time_slot)
         db.session.add(avail)
         db.session.commit()
+        return redirect('/availability')
+    slots = Availability.query.filter_by(doctor_id=doctor.id).all()
 
-        return redirect('/doctor')
-    dates = [date.today() + timedelta(days=i) for i in range(7)]
-
-    return render_template("availability.html", dates=dates)
+    return render_template("availability.html", slots=slots)
 
 @app.route('/blacklist_doctor/<int:id>')
 @login_required
@@ -249,7 +250,37 @@ def my_patients():
 @login_required
 @roles_required('Patient')
 def patient_dashboard():
-    return render_template('patient_dashboard.html')
+    patient = current_user.patient
+
+    upcoming = Appointment.query.filter(
+        Appointment.patient_id == patient.id,
+        Appointment.date >= date.today()
+    ).all()
+
+    past = Appointment.query.filter(
+        Appointment.patient_id == patient.id,
+        Appointment.date < date.today()
+    ).all()
+
+    return render_template(
+        "patient_dashboard.html",
+        upcoming=upcoming,
+        past=past
+    )
+
+@app.route('/update_profile', methods=['GET', 'POST'])
+@login_required
+@roles_required('Patient')
+def update_profile():
+    patient = current_user.patient
+
+    if request.method == 'POST':
+        patient.contact = request.form['contact']
+        patient.address = request.form['address']
+        db.session.commit()
+        return redirect('/patient')
+
+    return render_template("update_profile.html", patient=patient)
 
 @app.route('/search_patient', methods=['GET', 'POST'])
 @login_required
@@ -277,12 +308,97 @@ def patient_history(patient_id):
 
     return render_template("patient_history.html", appointments=appointments)
 
+@app.route('/search_doctors', methods=['GET', 'POST'])
+@login_required
+@roles_required('Patient')
+def search_doctors():
+    if request.method == 'POST':
+        search = request.form['search']
+
+        doctors = Doctor.query.join(User).filter(
+            (User.username.contains(search)) |
+            (Doctor.specialization.contains(search))
+        ).all()
+    else:
+        doctors = Doctor.query.all()
+
+    return render_template("search_doctors.html", doctors=doctors)
+
+@app.route('/doctor_slots/<int:doctor_id>')
+@login_required
+@roles_required('Patient')
+def doctor_slots(doctor_id):
+    slots = Availability.query.filter_by(doctor_id=doctor_id).all()
+    return render_template("doctor_slots.html", slots=slots)
+
+@app.route('/book_slot/<int:slot_id>')
+@login_required
+@roles_required('Patient')
+def book_slot(slot_id):
+    slot = Availability.query.get(slot_id)
+    patient = current_user.patient
+
+    appt = Appointment(
+        doctor_id=slot.doctor_id,
+        patient_id=patient.id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    )
+
+    db.session.add(appt)
+    db.session.delete(slot)
+    db.session.commit()
+
+    return redirect('/patient')
+
 @app.route('/appointments')
 @login_required
 @roles_required('Admin')
 def view_appointments():
     appointments = Appointment.query.all()
     return render_template("appointments.html", appointments=appointments)
+
+@app.route('/cancel/<int:id>')
+@login_required
+@roles_required('Patient')
+def cancel(id):
+    appt = Appointment.query.get(id)
+    appt.status = "Cancelled"
+    db.session.commit()
+    return redirect('/patient')
+
+@app.route('/reschedule/<int:id>')
+@login_required
+@roles_required('Patient')
+def reschedule(id):
+    appt = Appointment.query.get(id)
+    slots = Availability.query.filter_by(doctor_id=appt.doctor_id).all()
+    return render_template("reschedule.html", slots=slots, appt_id=id)
+
+@app.route('/reschedule_confirm/<int:appt_id>/<int:slot_id>')
+@login_required
+@roles_required('Patient')
+def reschedule_confirm(appt_id, slot_id):
+    appt = Appointment.query.get(appt_id)
+    slot = Availability.query.get(slot_id)
+
+    appt.date = slot.date
+    appt.time_slot = slot.time_slot
+
+    db.session.delete(slot)
+    db.session.commit()
+
+    return redirect('/patient')
+
+@app.route('/delete_slot/<int:id>')
+@login_required
+@roles_required('Doctor')
+def delete_slot(id):
+    slot = Availability.query.get(id)
+    db.session.delete(slot)
+    db.session.commit()
+    return redirect('/availability')
 
 @app.route('/update_status/<int:id>/<string:status>')
 @login_required

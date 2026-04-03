@@ -1,9 +1,18 @@
+<h2>Manage Availability (Next 7 Days)</h2>
+
 <form method="POST">
-    Date:
-    <input type="date" name="date"><br><br>
-
-    Time Slot:
-    <input type="text" name="time"><br><br>
-
-    <button type="submit">Add</button>
+    Date: <input type="date" name="date"><br><br>
+    Time Slot: <input type="text" name="time"><br><br>
+    <button type="submit">Add Slot</button>
 </form>
+
+<h3>Your Slots</h3>
+
+{% for s in slots %}
+    <p>
+        {{ s.date }} | {{ s.time_slot }}
+        <a href="/delete_slot/{{ s.id }}">Delete</a>
+    </p>
+{% endfor %}
+
+<a href="/doctor">Back to Dashboard</a>

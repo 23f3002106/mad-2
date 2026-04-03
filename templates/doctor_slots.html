@@ -1,0 +1,8 @@
+<h2>Available Slots</h2>
+
+{% for s in slots %}
+    <p>
+        {{ s.date }} | {{ s.time_slot }}
+        <a href="/book_slot/{{ s.id }}">Book</a>
+    </p>
+{% endfor %}

@@ -1,0 +1,14 @@
+<h2>Search Doctors</h2>
+
+<form method="POST">
+    <input type="text" name="search" placeholder="Name or Specialization">
+    <button type="submit">Search</button>
+</form>
+
+{% for d in doctors %}
+    <p>
+        Dr. {{ d.user.username }} |
+        {{ d.specialization }} |
+        <a href="/doctor_slots/{{ d.id }}">View Slots</a>
+    </p>
+{% endfor %}

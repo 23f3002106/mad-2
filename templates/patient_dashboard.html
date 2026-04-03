@@ -1,2 +1,33 @@
-<h1>Patient Dashboard</h1>
+<h2>Patient Dashboard</h2>
+
+<a href="/search_doctors">Search Doctors</a><br>
+<a href="/update_profile">Update Profile</a><br>
 <a href="/logout">Logout</a>
+
+<h3>Upcoming Appointments</h3>
+{% for a in upcoming %}
+    <p>
+        Dr. {{ a.doctor.user.username }} |
+        {{ a.date }} |
+        {{ a.time_slot }} |
+        {{ a.status }}
+
+        <a href="/reschedule/{{ a.id }}">Reschedule</a>
+        <a href="/cancel/{{ a.id }}">Cancel</a>
+    </p>
+{% endfor %}
+
+<h3>Past Appointments</h3>
+{% for a in past %}
+    <p>
+        Dr. {{ a.doctor.user.username }} |
+        {{ a.date }} |
+        {{ a.status }}
+
+        {% if a.treatment %}
+            <br>Diagnosis: {{ a.treatment.diagnosis }}
+            <br>Prescription: {{ a.treatment.prescription }}
+            <br>Notes: {{ a.treatment.notes }}
+        {% endif %}
+    </p>
+{% endfor %}

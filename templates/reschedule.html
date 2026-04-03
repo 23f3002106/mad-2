@@ -1,0 +1,8 @@
+<h2>Reschedule Appointment</h2>
+
+{% for s in slots %}
+    <p>
+        {{ s.date }} | {{ s.time_slot }}
+        <a href="/reschedule_confirm/{{ appt_id }}/{{ s.id }}">Select</a>
+    </p>
+{% endfor %}
