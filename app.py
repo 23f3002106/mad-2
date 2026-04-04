@@ -215,6 +215,15 @@ def availability():
         if selected_date < date.today() or selected_date > date.today() + timedelta(days=7):
             return "You can only add availability for next 7 days"
         
+        existing = Availability.query.filter_by(
+            doctor_id=doctor.id,
+            date=selected_date,
+            time_slot=time_slot
+        ).first()
+
+        if existing:
+            return "Slot already exists!"
+        
         avail = Availability(doctor_id=doctor.id,date=selected_date,time_slot=time_slot)
         db.session.add(avail)
         db.session.commit()
@@ -338,6 +347,26 @@ def book_slot(slot_id):
     slot = Availability.query.get(slot_id)
     patient = current_user.patient
 
+    doctor_conflict = Appointment.query.filter_by(
+        doctor_id=slot.doctor_id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    ).first()
+
+    if doctor_conflict:
+        return "Doctor already booked for this slot"
+
+    patient_conflict = Appointment.query.filter_by(
+        patient_id=patient.id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    ).first()
+
+    if patient_conflict:
+        return "You already have appointment at this time"
+
     appt = Appointment(
         doctor_id=slot.doctor_id,
         patient_id=patient.id,
@@ -364,6 +393,8 @@ def view_appointments():
 @roles_required('Patient')
 def cancel(id):
     appt = Appointment.query.get(id)
+    slot = Availability(doctor_id=appt.doctor_id,date=appt.date,time_slot=appt.time_slot)
+    db.session.add(slot)
     appt.status = "Cancelled"
     db.session.commit()
     return redirect('/patient')
@@ -383,6 +414,12 @@ def reschedule_confirm(appt_id, slot_id):
     appt = Appointment.query.get(appt_id)
     slot = Availability.query.get(slot_id)
 
+    old_slot = Availability(
+        doctor_id=appt.doctor_id,
+        date=appt.date,
+        time_slot=appt.time_slot
+    )
+    db.session.add(old_slot)
     appt.date = slot.date
     appt.time_slot = slot.time_slot
 
@@ -405,6 +442,8 @@ def delete_slot(id):
 @roles_required('Doctor')
 def update_status(id, status):
     appointment = Appointment.query.get(id)
+    if appointment.status != "Booked":
+        return "Cannot change status"
     appointment.status = status
     db.session.commit()
     return redirect('/doctor')

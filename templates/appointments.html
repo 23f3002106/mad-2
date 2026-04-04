@@ -1,13 +1,18 @@
-<h2>Appointments</h2>
+<h2>All Appointments</h2>
 
 {% for a in appointments %}
     <p>
-        Appointment ID: {{ a.id }} |
-        Doctor ID: {{ a.doctor_id }} |
-        Patient ID: {{ a.patient_id }} |
+        Patient: {{ a.patient.user.username }} |
+        Doctor: {{ a.doctor.user.username }} |
         Date: {{ a.date }} |
         Time: {{ a.time_slot }} |
         Status: {{ a.status }}
+
+        {% if a.treatment %}
+            <br>Diagnosis: {{ a.treatment.diagnosis }}
+            <br>Prescription: {{ a.treatment.prescription }}
+            <br>Notes: {{ a.treatment.notes }}
+        {% endif %}
     </p>
 {% endfor %}
 
