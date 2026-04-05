@@ -5,3 +5,7 @@ __pycache__/
 hospital.db
 .env
 instance/
+exports/
+reports/
+redis-server
+celerybeat-schedule

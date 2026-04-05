@@ -5,6 +5,9 @@ from models import db, User, Role, Patient ,Doctor , Appointment ,Treatment , Av
 from flask_security import Security, SQLAlchemyUserDatastore, login_user, login_required, roles_required, current_user, logout_user
 from flask_security.utils import hash_password, verify_password
 from datetime import date, timedelta , datetime
+from flask_mail import Mail
+
+mail = Mail()
 
 app = Flask(__name__)
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -18,6 +21,15 @@ app.config['SECURITY_REGISTER_URL'] = '/security-register-disabled'
 app.config['SECURITY_USERNAME_ENABLE'] = True
 app.config['SECURITY_EMAIL_ENABLE'] = False
 db.init_app(app)
+
+app.config['MAIL_SERVER'] = 'smtp.gmail.com'
+app.config['MAIL_PORT'] = 587
+app.config['MAIL_USE_TLS'] = True
+app.config['MAIL_USERNAME'] = '23f3002106@ds.study.iitm.ac.in'
+app.config['MAIL_PASSWORD'] = 'apqootrgawouvyep'
+app.config['MAIL_DEFAULT_SENDER'] = '23f3002106@ds.study.iitm.ac.in'
+
+mail.init_app(app)
 
 user_datastore = SQLAlchemyUserDatastore(db, User, Role)
 security = Security(app, user_datastore)
@@ -494,6 +506,28 @@ def blacklist_patient(id):
     patient.blacklisted = True
     db.session.commit()
     return redirect('/admin')
+
+
+@app.route("/export_csv")
+@login_required
+def export_csv_route():
+    from tasks import export_csv
+    patient = Patient.query.filter_by(user_id=current_user.id).first()
+    export_csv.delay(patient.id, current_user.email)
+    return "CSV export started. You will receive email once completed."
+
+from flask import send_file
+import os
+
+@app.route("/download_csv")
+@login_required
+def download_csv():
+    filename = f"exports/treatment_{current_user.username}.csv"
+    
+    if os.path.exists(filename):
+        return send_file(filename, as_attachment=True)
+    else:
+        return "CSV not generated yet. Please export first."
 
 @app.route('/')
 def home():
