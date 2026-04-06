@@ -6,8 +6,10 @@ from flask_security import Security, SQLAlchemyUserDatastore, login_user, login_
 from flask_security.utils import hash_password, verify_password
 from datetime import date, timedelta , datetime
 from flask_mail import Mail
+from flask_caching import Cache
 
 mail = Mail()
+cache = Cache()
 
 app = Flask(__name__)
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -29,7 +31,12 @@ app.config['MAIL_USERNAME'] = '23f3002106@ds.study.iitm.ac.in'
 app.config['MAIL_PASSWORD'] = 'apqootrgawouvyep'
 app.config['MAIL_DEFAULT_SENDER'] = '23f3002106@ds.study.iitm.ac.in'
 
+app.config['CACHE_TYPE'] = 'RedisCache'
+app.config['CACHE_REDIS_URL'] = 'redis://localhost:6379/1'
+app.config['CACHE_DEFAULT_TIMEOUT'] = 300
+
 mail.init_app(app)
+cache.init_app(app)
 
 user_datastore = SQLAlchemyUserDatastore(db, User, Role)
 security = Security(app, user_datastore)
@@ -157,14 +164,16 @@ def add_doctor():
         doctor = Doctor(user_id=user.id,specialization=specialization,experience=experience)
         db.session.add(doctor)
         db.session.commit()
-
+        cache.clear()
         return redirect('/admin')
     return render_template("add_doctor.html")
 
 @app.route('/view_doctors')
 @login_required
 @roles_required('Admin')
+@cache.cached(timeout=300)
 def view_doctors():
+    print("Fetching doctors from DB")
     doctors = Doctor.query.all()
     return render_template("view_doctors.html", doctors=doctors)
 
@@ -193,6 +202,7 @@ def update_doctor(id):
         doctor.specialization = request.form['specialization']
         doctor.experience = request.form['experience']
         db.session.commit()
+        cache.clear()
         return redirect('/view_doctors')
     return render_template('update_doctor.html', doctor=doctor)
 
@@ -213,6 +223,7 @@ def remove_doctor(id):
     db.session.delete(doctor)
     db.session.delete(user)
     db.session.commit()
+    cache.clear()
     return redirect('/view_doctors')
 
 @app.route('/availability', methods=['GET', 'POST'])
@@ -239,6 +250,7 @@ def availability():
         avail = Availability(doctor_id=doctor.id,date=selected_date,time_slot=time_slot)
         db.session.add(avail)
         db.session.commit()
+        cache.clear()
         return redirect('/availability')
     slots = Availability.query.filter_by(doctor_id=doctor.id).all()
 
@@ -303,19 +315,36 @@ def update_profile():
 
     return render_template("update_profile.html", patient=patient)
 
+@cache.memoize(timeout=300)
+def search_patient_cached(search):
+    print("Fetching patients from DB")
+    patients = db.session.query(
+        Patient.id,
+        Patient.contact,
+        User.username
+    ).join(User).filter(
+        or_(
+            Patient.contact.ilike(f"%{search}%"),
+            User.username.ilike(f"%{search}%"),
+            Patient.id.cast(db.String).ilike(f"%{search}%")
+        )
+    ).all()
+    result = []
+    for p in patients:
+        result.append({
+            "id": p.id,
+            "contact": p.contact,
+            "username": p.username
+        })
+    return result
+
 @app.route('/search_patient', methods=['GET', 'POST'])
 @login_required
 @roles_required('Admin')
 def search_patient():
     if request.method == 'POST':
-        search = request.form['search']
-        patients = Patient.query.filter(
-            or_(
-                Patient.contact.contains(search),
-                Patient.address.contains(search),
-                Patient.id.contains(search)
-            )
-        ).all()
+        search = request.form['search'].strip().lower()
+        patients = search_patient_cached(search)
         return render_template("view_patients.html", patients=patients)
     return render_template("search_patient.html")
 
@@ -348,7 +377,9 @@ def search_doctors():
 @app.route('/doctor_slots/<int:doctor_id>')
 @login_required
 @roles_required('Patient')
+@cache.cached(timeout=300)
 def doctor_slots(doctor_id):
+    print("Fetching slots from DB")
     slots = Availability.query.filter_by(doctor_id=doctor_id).all()
     return render_template("doctor_slots.html", slots=slots)
 
@@ -390,7 +421,7 @@ def book_slot(slot_id):
     db.session.add(appt)
     db.session.delete(slot)
     db.session.commit()
-
+    cache.clear()
     return redirect('/patient')
 
 @app.route('/appointments')
@@ -409,6 +440,7 @@ def cancel(id):
     db.session.add(slot)
     appt.status = "Cancelled"
     db.session.commit()
+    cache.clear()
     return redirect('/patient')
 
 @app.route('/reschedule/<int:id>')
@@ -437,7 +469,7 @@ def reschedule_confirm(appt_id, slot_id):
 
     db.session.delete(slot)
     db.session.commit()
-
+    cache.clear()
     return redirect('/patient')
 
 @app.route('/delete_slot/<int:id>')
@@ -447,6 +479,7 @@ def delete_slot(id):
     slot = Availability.query.get(id)
     db.session.delete(slot)
     db.session.commit()
+    cache.clear()
     return redirect('/availability')
 
 @app.route('/update_status/<int:id>/<string:status>')
@@ -496,6 +529,7 @@ def remove_patient(id):
     db.session.delete(patient)
     db.session.delete(user)
     db.session.commit()
+    cache.clear()
     return redirect('/admin')
 
 @app.route('/blacklist_patient/<int:id>')

@@ -1,7 +1,7 @@
 {% for p in patients %}
     <p>
         ID: {{ p.id }} |
-        Name: {{ p.user.username }} |
+        Name: {{ p.username }} |
         Contact: {{ p.contact }} |
         Address: {{ p.address }} |
         Status: {{ "BLACKLISTED" if p.blacklisted else "ACTIVE" }}
