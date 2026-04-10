@@ -1,35 +1,82 @@
-<h2>Patient Dashboard</h2>
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Patient Dashboard</title>
 
-<a href="/search_doctors">Search Doctors</a><br>
-<a href="/update_profile">Update Profile</a><br>
-<a href="/export_csv">Generate Report</a><br>
-<a href="/download_csv">Download Report</a><br>
-<a href="/logout">Logout</a>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+{% raw %}
 
-<h3>Upcoming Appointments</h3>
-{% for a in upcoming %}
-    <p>
-        Dr. {{ a.doctor.user.username }} |
-        {{ a.date }} |
-        {{ a.time_slot }} |
-        {{ a.status }}
+<div id="app" class="container mt-4">
 
-        <a href="/reschedule/{{ a.id }}">Reschedule</a>
-        <a href="/cancel/{{ a.id }}">Cancel</a>
-    </p>
-{% endfor %}
+    <h2 class="mb-4">Patient Dashboard</h2>
 
-<h3>Past Appointments</h3>
-{% for a in past %}
-    <p>
-        Dr. {{ a.doctor.user.username }} |
-        {{ a.date }} |
-        {{ a.status }}
+    <div class="mb-3">
+        <a href="/search_doctors" class="btn btn-primary me-2">Search Doctors</a>
+        <a href="/update_profile" class="btn btn-info me-2">Update Profile</a>
+        <a href="/export_csv" class="btn btn-warning me-2">Generate Report</a>
+        <a href="/download_csv" class="btn btn-success me-2">Download Report</a>
+        <a href="/logout" class="btn btn-danger">Logout</a>
+    </div>
 
-        {% if a.treatment %}
-            <br>Diagnosis: {{ a.treatment.diagnosis }}
-            <br>Prescription: {{ a.treatment.prescription }}
-            <br>Notes: {{ a.treatment.notes }}
-        {% endif %}
-    </p>
-{% endfor %}
+    <h4>Upcoming Appointments</h4>
+    <div v-for="a in upcoming" class="card p-3 mb-2 shadow-sm">
+        <p>
+            <strong>Dr. {{ a.doctor }}</strong> |
+            {{ a.date }} |
+            {{ a.time }} |
+            {{ a.status }}
+        </p>
+
+        <a :href="'/reschedule/' + a.id" class="btn btn-warning btn-sm me-2">Reschedule</a>
+        <button @click="cancel(a.id)" class="btn btn-danger btn-sm">Cancel</button>
+    </div>
+
+    <h4 class="mt-4">Past Appointments</h4>
+    <div v-for="a in past" class="card p-3 mb-2 shadow-sm">
+        <p>
+            <strong>Dr. {{ a.doctor }}</strong> |
+            {{ a.date }} |
+            {{ a.status }}
+        </p>
+
+        <div v-if="a.treatment">
+            <p><strong>Diagnosis:</strong> {{ a.treatment.diagnosis }}</p>
+            <p><strong>Prescription:</strong> {{ a.treatment.prescription }}</p>
+            <p><strong>Notes:</strong> {{ a.treatment.notes }}</p>
+        </div>
+    </div>
+
+</div>
+
+<script>
+const app = Vue.createApp({
+    data() {
+        return {
+            upcoming: [],
+            past: []
+        }
+    },
+    mounted() {
+        fetch('/api/patient/dashboard')
+            .then(res => res.json())
+            .then(data => {
+                this.upcoming = data.upcoming;
+                this.past = data.past;
+            });
+    },
+    methods: {
+        cancel(id) {
+            fetch('/api/cancel/' + id)
+                .then(() => location.reload());
+        }
+    }
+});
+app.mount('#app');
+</script>
+
+{% endraw %}
+</body>
+</html>

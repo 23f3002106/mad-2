@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, redirect
+from flask import Flask, render_template, request, redirect, send_file, jsonify
 import os
 from sqlalchemy import or_
 from models import db, User, Role, Patient ,Doctor , Appointment ,Treatment , Availability
@@ -7,6 +7,7 @@ from flask_security.utils import hash_password, verify_password
 from datetime import date, timedelta , datetime
 from flask_mail import Mail
 from flask_caching import Cache
+
 
 mail = Mail()
 cache = Cache()
@@ -121,52 +122,38 @@ def logout():
 @login_required
 @roles_required('Admin')
 def admin_dashboard():
-    total_doctors = Doctor.query.count()
-    total_patients = Patient.query.count()
-    total_appointments = Appointment.query.count()
-
-    return render_template("admin_dashboard.html",doctors=total_doctors,patients=total_patients,appointments=total_appointments)
+    return render_template("admin_dashboard.html")
 
 @app.route('/doctor')
 @login_required
 @roles_required('Doctor')
 def doctor_dashboard():
-    doctor = current_user.doctor
+    return render_template("doctor_dashboard.html")
 
-    today = date.today()
-    week = today + timedelta(days=7)
-
-    today_appointments = Appointment.query.filter(Appointment.doctor_id == doctor.id,Appointment.date == today).all()
-
-    week_appointments = Appointment.query.filter(Appointment.doctor_id == doctor.id,Appointment.date >= today,Appointment.date <= week).all()
-
-    return render_template("doctor_dashboard.html",today_appointments=today_appointments,week_appointments=week_appointments)
-
-@app.route('/add_doctor', methods=['GET', 'POST'])
+@app.route('/add_doctor')
 @login_required
 @roles_required('Admin')
 def add_doctor():
-    if request.method == 'POST':
-        username = request.form['username']
-        password = request.form['password']
-        specialization = request.form['specialization']
-        experience = request.form['experience']
-        email = request.form['email']
-
-        user = user_datastore.create_user(
-            username=username,
-            email=email,
-            password=hash_password(password),
-            roles=['Doctor'],
-            active=True
-        )
-        db.session.commit()
-        doctor = Doctor(user_id=user.id,specialization=specialization,experience=experience)
-        db.session.add(doctor)
-        db.session.commit()
-        cache.clear()
-        return redirect('/admin')
     return render_template("add_doctor.html")
+
+@app.route('/api/add_doctor', methods=['POST'])
+@login_required
+@roles_required('Admin')
+def api_add_doctor():
+    data = request.json
+    user = user_datastore.create_user(
+        username=data['username'],
+        email=data['email'],
+        password=hash_password(data['password']),
+        roles=['Doctor'],
+        active=True
+    )
+    db.session.commit()
+    doctor = Doctor(user_id=user.id, specialization=data['specialization'], experience=data['experience'])
+    db.session.add(doctor)
+    db.session.commit()
+    cache.clear()
+    return jsonify({"message": "Doctor added successfully"})
 
 @app.route('/view_doctors')
 @login_required
@@ -177,34 +164,39 @@ def view_doctors():
     doctors = Doctor.query.all()
     return render_template("view_doctors.html", doctors=doctors)
 
-@app.route('/search_doctor', methods=['GET', 'POST'])
+@app.route('/search_doctor')
 @login_required
 @roles_required('Admin')
 def search_doctor():
-    if request.method == 'POST':
-        search = request.form['search']
-        doctors = Doctor.query.filter(
-            or_(
-                Doctor.specialization.contains(search),
-                Doctor.user.has(User.username.contains(search))
-            )
-        ).all()
-        return render_template("view_doctors.html", doctors=doctors)
     return render_template("search_doctor.html")
 
-@app.route('/update_doctor/<int:id>', methods=['GET', 'POST'])
+@app.route('/update_doctor/<int:id>')
 @login_required
 @roles_required('Admin')
 def update_doctor(id):
-    doctor = Doctor.query.get(id)
+    return render_template('update_doctor.html')
 
-    if request.method == 'POST':
-        doctor.specialization = request.form['specialization']
-        doctor.experience = request.form['experience']
-        db.session.commit()
-        cache.clear()
-        return redirect('/view_doctors')
-    return render_template('update_doctor.html', doctor=doctor)
+@app.route('/api/doctor/<int:id>')
+@login_required
+@roles_required('Admin')
+def api_get_doctor(id):
+    doctor = Doctor.query.get(id)
+    return jsonify({
+        "specialization": doctor.specialization,
+        "experience": doctor.experience
+    })
+
+@app.route('/api/update_doctor/<int:id>', methods=['POST'])
+@login_required
+@roles_required('Admin')
+def api_update_doctor(id):
+    data = request.json
+    doctor = Doctor.query.get(id)
+    doctor.specialization = data['specialization']
+    doctor.experience = data['experience']
+    db.session.commit()
+    cache.clear()
+    return jsonify({"message": "Doctor updated"})
 
 @app.route('/remove_doctor/<int:id>')
 @login_required
@@ -226,35 +218,11 @@ def remove_doctor(id):
     cache.clear()
     return redirect('/view_doctors')
 
-@app.route('/availability', methods=['GET', 'POST'])
+@app.route('/availability')
 @login_required
 @roles_required('Doctor')
 def availability():
-    doctor = current_user.doctor
-
-    if request.method == 'POST':
-        selected_date = datetime.strptime(request.form['date'], "%Y-%m-%d").date()
-        time_slot = request.form['time']
-        if selected_date < date.today() or selected_date > date.today() + timedelta(days=7):
-            return "You can only add availability for next 7 days"
-        
-        existing = Availability.query.filter_by(
-            doctor_id=doctor.id,
-            date=selected_date,
-            time_slot=time_slot
-        ).first()
-
-        if existing:
-            return "Slot already exists!"
-        
-        avail = Availability(doctor_id=doctor.id,date=selected_date,time_slot=time_slot)
-        db.session.add(avail)
-        db.session.commit()
-        cache.clear()
-        return redirect('/availability')
-    slots = Availability.query.filter_by(doctor_id=doctor.id).all()
-
-    return render_template("availability.html", slots=slots)
+    return render_template("availability.html")
 
 @app.route('/blacklist_doctor/<int:id>')
 @login_required
@@ -269,6 +237,12 @@ def blacklist_doctor(id):
 @login_required
 @roles_required('Doctor')
 def my_patients():
+    return render_template("my_patients.html")
+
+@app.route('/api/my_patients')
+@login_required
+@roles_required('Doctor')
+def api_my_patients():
     doctor = current_user.doctor
     appointments = Appointment.query.filter_by(doctor_id=doctor.id).all()
     patient_ids = set()
@@ -277,43 +251,44 @@ def my_patients():
         if a.patient_id not in patient_ids:
             patient_ids.add(a.patient_id)
             patients.append(a.patient)
-    return render_template("my_patients.html", patients=patients)
+    return jsonify([
+        {
+            "id": p.id,
+            "username": p.user.username,
+            "contact": p.contact,
+            "address": p.address
+        } for p in patients
+    ])
 
 @app.route('/patient')
 @login_required
 @roles_required('Patient')
 def patient_dashboard():
-    patient = current_user.patient
+    return render_template("patient_dashboard.html")
 
-    upcoming = Appointment.query.filter(
-        Appointment.patient_id == patient.id,
-        Appointment.date >= date.today()
-    ).all()
-
-    past = Appointment.query.filter(
-        Appointment.patient_id == patient.id,
-        Appointment.date < date.today()
-    ).all()
-
-    return render_template(
-        "patient_dashboard.html",
-        upcoming=upcoming,
-        past=past
-    )
-
-@app.route('/update_profile', methods=['GET', 'POST'])
+@app.route('/update_profile')
 @login_required
 @roles_required('Patient')
 def update_profile():
+    return render_template("update_profile.html")
+
+@app.route('/api/profile')
+@login_required
+@roles_required('Patient')
+def api_profile():
     patient = current_user.patient
+    return jsonify({"contact": patient.contact, "address": patient.address})
 
-    if request.method == 'POST':
-        patient.contact = request.form['contact']
-        patient.address = request.form['address']
-        db.session.commit()
-        return redirect('/patient')
-
-    return render_template("update_profile.html", patient=patient)
+@app.route('/api/update_profile', methods=['POST'])
+@login_required
+@roles_required('Patient')
+def api_update_profile():
+    data = request.json
+    patient = current_user.patient
+    patient.contact = data['contact']
+    patient.address = data['address']
+    db.session.commit()
+    return jsonify({"message": "Profile updated"})
 
 @cache.memoize(timeout=300)
 def search_patient_cached(search):
@@ -338,50 +313,57 @@ def search_patient_cached(search):
         })
     return result
 
-@app.route('/search_patient', methods=['GET', 'POST'])
+@app.route('/search_patient')
 @login_required
 @roles_required('Admin')
 def search_patient():
-    if request.method == 'POST':
-        search = request.form['search'].strip().lower()
-        patients = search_patient_cached(search)
-        return render_template("view_patients.html", patients=patients)
     return render_template("search_patient.html")
 
 @app.route('/patient_history/<int:patient_id>')
 @login_required
 @roles_required('Doctor')
 def patient_history(patient_id):
-    appointments = Appointment.query.filter_by(
-        patient_id=patient_id
-    ).all()
+    return render_template("patient_history.html")
 
-    return render_template("patient_history.html", appointments=appointments)
+@app.route('/api/patient_history/<int:patient_id>')
+@login_required
+@roles_required('Doctor')
+def api_patient_history(patient_id):
+    appointments = Appointment.query.filter_by(patient_id=patient_id).all()
+    return jsonify([
+        {
+            "id": a.id,
+            "date": str(a.date),
+            "status": a.status,
+            "treatment": {
+                "diagnosis": a.treatment.diagnosis,
+                "prescription": a.treatment.prescription,
+                "notes": a.treatment.notes
+            } if a.treatment else None
+        } for a in appointments
+    ])
 
-@app.route('/search_doctors', methods=['GET', 'POST'])
+@app.route('/search_doctors')
 @login_required
 @roles_required('Patient')
 def search_doctors():
-    if request.method == 'POST':
-        search = request.form['search']
-
-        doctors = Doctor.query.join(User).filter(
-            (User.username.contains(search)) |
-            (Doctor.specialization.contains(search))
-        ).all()
-    else:
-        doctors = Doctor.query.all()
-
-    return render_template("search_doctors.html", doctors=doctors)
+    return render_template("search_doctors.html")
 
 @app.route('/doctor_slots/<int:doctor_id>')
 @login_required
 @roles_required('Patient')
-@cache.cached(timeout=300)
 def doctor_slots(doctor_id):
-    print("Fetching slots from DB")
+    return render_template("doctor_slots.html")
+
+@app.route('/api/doctor_slots/<int:doctor_id>')
+@login_required
+@roles_required('Patient')
+def api_doctor_slots(doctor_id):
     slots = Availability.query.filter_by(doctor_id=doctor_id).all()
-    return render_template("doctor_slots.html", slots=slots)
+    return jsonify([
+        {"id": s.id, "date": str(s.date), "time_slot": s.time_slot}
+        for s in slots
+    ])
 
 @app.route('/book_slot/<int:slot_id>')
 @login_required
@@ -447,14 +429,23 @@ def cancel(id):
 @login_required
 @roles_required('Patient')
 def reschedule(id):
-    appt = Appointment.query.get(id)
-    slots = Availability.query.filter_by(doctor_id=appt.doctor_id).all()
-    return render_template("reschedule.html", slots=slots, appt_id=id)
+    return render_template("reschedule.html")
 
-@app.route('/reschedule_confirm/<int:appt_id>/<int:slot_id>')
+@app.route('/api/reschedule/<int:appt_id>')
 @login_required
 @roles_required('Patient')
-def reschedule_confirm(appt_id, slot_id):
+def api_reschedule_slots(appt_id):
+    appt = Appointment.query.get(appt_id)
+    slots = Availability.query.filter_by(doctor_id=appt.doctor_id).all()
+    return jsonify([
+        {"id": s.id, "date": str(s.date), "time_slot": s.time_slot}
+        for s in slots
+    ])
+
+@app.route('/api/reschedule_confirm/<int:appt_id>/<int:slot_id>')
+@login_required
+@roles_required('Patient')
+def api_reschedule_confirm(appt_id, slot_id):
     appt = Appointment.query.get(appt_id)
     slot = Availability.query.get(slot_id)
 
@@ -470,7 +461,7 @@ def reschedule_confirm(appt_id, slot_id):
     db.session.delete(slot)
     db.session.commit()
     cache.clear()
-    return redirect('/patient')
+    return jsonify({"message": "Rescheduled successfully"})
 
 @app.route('/delete_slot/<int:id>')
 @login_required
@@ -482,44 +473,63 @@ def delete_slot(id):
     cache.clear()
     return redirect('/availability')
 
-@app.route('/update_status/<int:id>/<string:status>')
+@app.route('/api/update_status/<int:id>/<string:status>')
 @login_required
 @roles_required('Doctor')
-def update_status(id, status):
+def api_update_status(id, status):
     appointment = Appointment.query.get(id)
     if appointment.status != "Booked":
-        return "Cannot change status"
+        return jsonify({"error": "Cannot change status"})
     appointment.status = status
     db.session.commit()
-    return redirect('/doctor')
+    return jsonify({"message": "Status updated"})
 
-@app.route('/add_treatment/<int:id>', methods=['GET', 'POST'])
+@app.route('/add_treatment/<int:id>')
 @login_required
 @roles_required('Doctor')
 def add_treatment(id):
-    appointment = Appointment.query.get(id)
+    return render_template('add_treatment.html')
 
-    if request.method == 'POST':
-        diagnosis = request.form['diagnosis']
-        prescription = request.form['prescription']
-        notes = request.form['notes']
+@app.route('/api/add_treatment/<int:id>', methods=['POST'])
+@login_required
+@roles_required('Doctor')
+def api_add_treatment(id):
+    data = request.json
+    treatment = Treatment(
+        appointment_id=id,
+        diagnosis=data['diagnosis'],
+        prescription=data['prescription'],
+        notes=data['notes']
+    )
+    db.session.add(treatment)
+    db.session.commit()
+    return jsonify({"message": "Treatment added successfully"})
 
-        treatment = Treatment(
-            appointment_id=id,
-            diagnosis=diagnosis,
-            prescription=prescription,
-            notes=notes
-        )
-        db.session.add(treatment)
-        db.session.commit()
-        return redirect('/doctor')
-
-    return render_template('add_treatment.html', appointment=appointment)
-
-@app.route('/remove_patient/<int:id>')
+@app.route('/view_patients')
 @login_required
 @roles_required('Admin')
-def remove_patient(id):
+def view_patients():
+    return render_template("view_patients.html")
+
+@app.route('/api/patients')
+@login_required
+@roles_required('Admin')
+def api_patients():
+    patients = db.session.query(Patient, User).join(User).all()
+    return jsonify([
+        {
+            "id": p.id,
+            "username": u.username,
+            "contact": p.contact,
+            "address": p.address,
+            "blacklisted": p.blacklisted
+        } for p, u in patients
+    ])
+
+@app.route('/api/remove_patient/<int:id>')
+@login_required
+@roles_required('Admin')
+def api_remove_patient(id):
     patient = Patient.query.get(id)
     for appt in patient.appointments:
         if appt.treatment:
@@ -530,16 +540,16 @@ def remove_patient(id):
     db.session.delete(user)
     db.session.commit()
     cache.clear()
-    return redirect('/admin')
+    return jsonify({"message": "Patient removed"})
 
-@app.route('/blacklist_patient/<int:id>')
+@app.route('/api/blacklist_patient/<int:id>')
 @login_required
 @roles_required('Admin')
-def blacklist_patient(id):
+def api_blacklist_patient(id):
     patient = Patient.query.get(id)
     patient.blacklisted = True
     db.session.commit()
-    return redirect('/admin')
+    return jsonify({"message": "Patient blacklisted"})
 
 
 @app.route("/export_csv")
@@ -550,8 +560,6 @@ def export_csv_route():
     export_csv.delay(patient.id, current_user.email)
     return "CSV export started. You will receive email once completed."
 
-from flask import send_file
-import os
 
 @app.route("/download_csv")
 @login_required
@@ -562,6 +570,279 @@ def download_csv():
         return send_file(filename, as_attachment=True)
     else:
         return "CSV not generated yet. Please export first."
+
+@app.route('/api/admin/stats')
+@login_required
+@roles_required('Admin')
+def api_admin_stats():
+    return jsonify({
+        "doctors": Doctor.query.count(),
+        "patients": Patient.query.count(),
+        "appointments": Appointment.query.count()
+    })
+
+@app.route('/api/doctors')
+@login_required
+def api_doctors():
+    doctors = Doctor.query.all()
+    return jsonify([
+        {
+            "id": d.id,
+            "username": d.user.username,
+            "specialization": d.specialization,
+            "experience": d.experience
+        } for d in doctors
+    ])
+
+@app.route('/api/appointments')
+@login_required
+def api_appointments():
+    appointments = Appointment.query.all()
+
+    data = []
+    for a in appointments:
+        data.append({
+            "id": a.id,
+            "patient": a.patient.user.username,
+            "doctor": a.doctor.user.username,
+            "date": str(a.date),
+            "time": a.time_slot,
+            "status": a.status,
+            "treatment": {
+                "diagnosis": a.treatment.diagnosis,
+                "prescription": a.treatment.prescription,
+                "notes": a.treatment.notes
+            } if a.treatment else None
+        })
+
+    return jsonify(data)
+
+@app.route('/api/doctor/appointments')
+@login_required
+@roles_required('Doctor')
+def api_doctor_dashboard():
+    doctor = current_user.doctor
+
+    today = date.today()
+    week = today + timedelta(days=7)
+
+    today_data = Appointment.query.filter_by(
+        doctor_id=doctor.id, date=today
+    ).all()
+
+    week_data = Appointment.query.filter(
+        Appointment.doctor_id == doctor.id,
+        Appointment.date >= today,
+        Appointment.date <= week
+    ).all()
+
+    def format_data(a):
+        return {
+            "id": a.id,
+            "patient": a.patient.user.username,
+            "patient_id": a.patient_id,
+            "date": str(a.date),
+            "time": a.time_slot,
+            "status": a.status
+        }
+
+    return jsonify({
+        "today": [format_data(a) for a in today_data],
+        "week": [format_data(a) for a in week_data]
+    })
+
+@app.route('/api/patient/dashboard')
+@login_required
+@roles_required('Patient')
+def api_patient_dashboard():
+    patient = current_user.patient
+
+    upcoming = Appointment.query.filter(
+        Appointment.patient_id == patient.id,
+        Appointment.date >= date.today()
+    ).all()
+
+    past = Appointment.query.filter(
+        Appointment.patient_id == patient.id,
+        Appointment.date < date.today()
+    ).all()
+
+    def format_data(a):
+        return {
+            "id": a.id,
+            "doctor": a.doctor.user.username,
+            "date": str(a.date),
+            "time": a.time_slot,
+            "status": a.status,
+            "treatment": {
+                "diagnosis": a.treatment.diagnosis,
+                "prescription": a.treatment.prescription,
+                "notes": a.treatment.notes
+            } if a.treatment else None
+        }
+
+    return jsonify({
+        "upcoming": [format_data(a) for a in upcoming],
+        "past": [format_data(a) for a in past]
+    })
+
+@app.route('/api/search_doctor', methods=['POST'])
+@login_required
+def api_search_doctor():
+    search = request.json.get("search", "")
+
+    doctors = Doctor.query.filter(
+        or_(
+            Doctor.specialization.contains(search),
+            Doctor.user.has(User.username.contains(search))
+        )
+    ).all()
+
+    return jsonify([
+        {
+            "id": d.id,
+            "username": d.user.username,
+            "specialization": d.specialization
+        } for d in doctors
+    ])
+@app.route('/api/search_doctors', methods=['POST'])
+@login_required
+def api_search_doctors():
+    search = request.json.get("search", "")
+
+    doctors = Doctor.query.join(User).filter(
+        (User.username.contains(search)) |
+        (Doctor.specialization.contains(search))
+    ).all()
+
+    return jsonify([
+        {
+            "id": d.id,
+            "username": d.user.username,
+            "specialization": d.specialization
+        } for d in doctors
+    ])
+@app.route('/api/search_patient', methods=['POST'])
+@login_required
+def api_search_patient():
+    search = request.json.get("search", "").lower()
+    return jsonify(search_patient_cached(search))
+
+@app.route('/api/availability', methods=['GET', 'POST'])
+@login_required
+@roles_required('Doctor')
+def api_availability():
+    doctor = current_user.doctor
+
+    if request.method == 'POST':
+        data = request.json
+
+        selected_date = datetime.strptime(data['date'], "%Y-%m-%d").date()
+        time_slot = data['time']
+
+        if selected_date < date.today() or selected_date > date.today() + timedelta(days=7):
+            return jsonify({"error": "Only next 7 days allowed"})
+        
+        avail = Availability(
+            doctor_id=doctor.id,
+            date=selected_date,
+            time_slot=time_slot
+        )
+
+        db.session.add(avail)
+        db.session.commit()
+        cache.clear()
+
+        return jsonify({"message": "Slot added"})
+
+    slots = Availability.query.filter_by(doctor_id=doctor.id).all()
+
+    return jsonify([
+        {
+            "id": s.id,
+            "date": str(s.date),
+            "time_slot": s.time_slot
+        } for s in slots
+    ])
+
+@app.route('/api/book_slot/<int:slot_id>')
+@login_required
+def api_book_slot(slot_id):
+    slot = Availability.query.get(slot_id)
+    patient = current_user.patient
+
+    doctor_conflict = Appointment.query.filter_by(
+        doctor_id=slot.doctor_id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    ).first()
+
+    if doctor_conflict:
+        return jsonify({"error": "Doctor already booked"})
+
+    patient_conflict = Appointment.query.filter_by(
+        patient_id=patient.id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    ).first()
+
+    if patient_conflict:
+        return jsonify({"error": "Already booked"})
+
+    appt = Appointment(
+        doctor_id=slot.doctor_id,
+        patient_id=patient.id,
+        date=slot.date,
+        time_slot=slot.time_slot,
+        status="Booked"
+    )
+
+    db.session.add(appt)
+    db.session.delete(slot)
+    db.session.commit()
+    cache.clear()
+
+    return jsonify({"message": "Booked successfully"})
+
+@app.route('/api/cancel/<int:id>')
+@login_required
+def api_cancel(id):
+    appt = Appointment.query.get(id)
+
+    slot = Availability(
+        doctor_id=appt.doctor_id,
+        date=appt.date,
+        time_slot=appt.time_slot
+    )
+
+    db.session.add(slot)
+    appt.status = "Cancelled"
+    db.session.commit()
+    cache.clear()
+
+    return jsonify({"message": "Cancelled"})
+
+@app.route('/api/delete_slot/<int:id>')
+@login_required
+def api_delete_slot(id):
+    slot = Availability.query.get(id)
+    db.session.delete(slot)
+    db.session.commit()
+    cache.clear()
+
+    return jsonify({"message": "Deleted"})
+
+@app.route('/manifest.json')
+def manifest():
+    return send_file('manifest.json', mimetype='application/manifest+json')
+
+@app.route('/service-worker.js')
+def service_worker():
+    response = send_file('service-worker.js', mimetype='application/javascript')
+    response.headers['Service-Worker-Allowed'] = '/'
+    return response
 
 @app.route('/')
 def home():

@@ -1,8 +1,57 @@
-<h2>Available Slots</h2>
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Doctor Slots</title>
 
-{% for s in slots %}
-    <p>
-        {{ s.date }} | {{ s.time_slot }}
-        <a href="/book_slot/{{ s.id }}">Book</a>
-    </p>
-{% endfor %}
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+{% raw %}
+
+<div id="app" class="container mt-4">
+
+    <h2 class="mb-4">Available Slots</h2>
+
+    <div v-for="s in slots" class="card p-3 mb-2 shadow-sm">
+        <p>{{ s.date }} | {{ s.time_slot }}</p>
+
+        <button @click="bookSlot(s.id)" class="btn btn-success btn-sm">
+            Book
+        </button>
+    </div>
+
+</div>
+
+<script>
+const app = Vue.createApp({
+    data() {
+        return {
+            slots: []
+        }
+    },
+
+    mounted() {
+        const doctor_id = window.location.pathname.split('/').pop();
+
+        fetch('/api/doctor_slots/' + doctor_id)
+            .then(res => res.json())
+            .then(data => {
+                this.slots = data;
+            });
+    },
+
+    methods: {
+        bookSlot(id) {
+            fetch('/api/book_slot/' + id)
+                .then(() => location.reload());
+        }
+    }
+});
+
+app.mount('#app');
+</script>
+
+{% endraw %}
+</body>
+</html>

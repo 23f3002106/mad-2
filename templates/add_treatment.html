@@ -1,14 +1,71 @@
-<h2>Add Treatment</h2>
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Add Treatment</title>
 
-<form method="POST">
-    Diagnosis:<br>
-    <textarea name="diagnosis"></textarea><br><br>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3"></script>
+</head>
+<body>
+{% raw %}
 
-    Prescription:<br>
-    <textarea name="prescription"></textarea><br><br>
+<div id="app" class="container mt-4">
 
-    Notes:<br>
-    <textarea name="notes"></textarea><br><br>
+    <h2 class="mb-4">Add Treatment</h2>
 
-    <button type="submit">Submit</button>
-</form>
+    <div class="card p-4 shadow">
+
+        <label>Diagnosis</label>
+        <textarea v-model="form.diagnosis" class="form-control mb-3"></textarea>
+
+        <label>Prescription</label>
+        <textarea v-model="form.prescription" class="form-control mb-3"></textarea>
+
+        <label>Notes</label>
+        <textarea v-model="form.notes" class="form-control mb-3"></textarea>
+
+        <button @click="submitTreatment" class="btn btn-success w-100">
+            Submit
+        </button>
+
+        <div v-if="message" class="alert alert-success mt-3">
+            {{ message }}
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+const app = Vue.createApp({
+    data() {
+        return {
+            form: {
+                diagnosis: '',
+                prescription: '',
+                notes: ''
+            },
+            message: '',
+            appointment_id: window.location.pathname.split('/').pop()
+        }
+    },
+    methods: {
+        submitTreatment() {
+            fetch('/api/add_treatment/' + this.appointment_id, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(this.form)
+            })
+            .then(res => res.json())
+            .then(data => {
+                this.message = data.message;
+            });
+        }
+    }
+});
+app.mount('#app');
+</script>
+
+{% endraw %}
+</body>
+</html>
