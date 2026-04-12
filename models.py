@@ -69,6 +69,7 @@ class Appointment(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     treatment = db.relationship('Treatment', backref='appointment', uselist=False)
+    payment = db.relationship('Payment', backref='appointment', uselist=False)
 
 class Treatment(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -76,3 +77,10 @@ class Treatment(db.Model):
     diagnosis = db.Column(db.String(500))
     prescription = db.Column(db.String(500))
     notes = db.Column(db.String(500))
+
+class Payment(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    appointment_id = db.Column(db.Integer, db.ForeignKey('appointment.id'))
+    amount = db.Column(db.Float)
+    transaction_id = db.Column(db.String(100))
+    paid_on = db.Column(db.Date)

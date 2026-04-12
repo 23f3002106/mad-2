@@ -44,7 +44,14 @@ const app = Vue.createApp({
     methods: {
         bookSlot(id) {
             fetch('/api/book_slot/' + id)
-                .then(() => location.reload());
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        alert(data.error);
+                    } else {
+                        location.reload();
+                    }
+                });
         }
     }
 });

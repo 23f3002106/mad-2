@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Analytics</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0d6efd">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="HospitalApp">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+</head>
+<body>
+{% raw %}
+<div id="app" class="container mt-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Analytics</h2>
+        <a href="/admin" class="btn btn-secondary btn-sm">Back</a>
+    </div>
+
+    <!-- Month/Year selector -->
+    <div class="card p-3 shadow-sm mb-4">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">Month</label>
+                <select v-model="month" class="form-select">
+                    <option v-for="m in months" :value="m.value">{{ m.label }}</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Year</label>
+                <select v-model="year" class="form-select">
+                    <option v-for="y in years" :value="y">{{ y }}</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <button @click="loadData" class="btn btn-dark w-100">Load Analytics</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Summary cards -->
+    <div class="row text-center mb-4">
+        <div class="col-md-3 mb-3">
+            <div class="card p-3 shadow-sm border-primary">
+                <h6 class="text-muted">Total Appointments</h6>
+                <h3 class="text-primary">{{ stats.total_appointments }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card p-3 shadow-sm border-success">
+                <h6 class="text-muted">Completed</h6>
+                <h3 class="text-success">{{ stats.completed }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card p-3 shadow-sm border-danger">
+                <h6 class="text-muted">Cancelled</h6>
+                <h3 class="text-danger">{{ stats.cancelled }}</h3>
+            </div>
+        </div>
+        <div class="col-md-3 mb-3">
+            <div class="card p-3 shadow-sm border-warning">
+                <h6 class="text-muted">Total Revenue</h6>
+                <h3 class="text-warning">₹{{ stats.total_revenue }}</h3>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Appointments Trend (line chart) -->
+        <div class="col-md-7 mb-4">
+            <div class="card p-3 shadow-sm">
+                <h5 class="mb-3">Appointments Trend (Last 6 Months)</h5>
+                <canvas id="trendChart" height="120"></canvas>
+            </div>
+        </div>
+
+        <!-- Specialization Demand (doughnut) -->
+        <div class="col-md-5 mb-4">
+            <div class="card p-3 shadow-sm">
+                <h5 class="mb-3">Specialization Demand</h5>
+                <canvas id="specChart" height="180"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Appointment Status Breakdown (bar) -->
+        <div class="col-md-6 mb-4">
+            <div class="card p-3 shadow-sm">
+                <h5 class="mb-3">Status Breakdown</h5>
+                <canvas id="statusChart" height="160"></canvas>
+            </div>
+        </div>
+
+        <!-- Top Doctors by appointments (horizontal bar) -->
+        <div class="col-md-6 mb-4">
+            <div class="card p-3 shadow-sm">
+                <h5 class="mb-3">Top Doctors by Appointments</h5>
+                <canvas id="doctorChart" height="160"></canvas>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+const now = new Date();
+const app = Vue.createApp({
+    data() {
+        return {
+            month: now.getMonth() + 1,
+            year: now.getFullYear(),
+            months: [
+                {value:1,label:'January'},{value:2,label:'February'},{value:3,label:'March'},
+                {value:4,label:'April'},{value:5,label:'May'},{value:6,label:'June'},
+                {value:7,label:'July'},{value:8,label:'August'},{value:9,label:'September'},
+                {value:10,label:'October'},{value:11,label:'November'},{value:12,label:'December'}
+            ],
+            years: Array.from({length: 5}, (_, i) => now.getFullYear() - i),
+            stats: {
+                total_appointments: 0,
+                completed: 0,
+                cancelled: 0,
+                total_revenue: 0
+            },
+            charts: {}
+        }
+    },
+    mounted() {
+        this.loadData();
+    },
+    methods: {
+        loadData() {
+            fetch(`/api/analytics?year=${this.year}&month=${this.month}`)
+                .then(res => res.json())
+                .then(data => {
+                    this.stats = data.summary;
+                    this.$nextTick(() => {
+                        this.renderTrend(data.trend);
+                        this.renderSpec(data.specializations);
+                        this.renderStatus(data.status_breakdown);
+                        this.renderDoctors(data.top_doctors);
+                    });
+                });
+        },
+        destroyChart(name) {
+            if (this.charts[name]) {
+                this.charts[name].destroy();
+            }
+        },
+        renderTrend(trend) {
+            this.destroyChart('trend');
+            this.charts['trend'] = new Chart(document.getElementById('trendChart'), {
+                type: 'line',
+                data: {
+                    labels: trend.map(t => t.month),
+                    datasets: [{
+                        label: 'Appointments',
+                        data: trend.map(t => t.count),
+                        borderColor: '#0d6efd',
+                        backgroundColor: 'rgba(13,110,253,0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+            });
+        },
+        renderSpec(specs) {
+            this.destroyChart('spec');
+            const colors = ['#0d6efd','#198754','#dc3545','#ffc107','#0dcaf0','#6f42c1','#fd7e14','#20c997'];
+            this.charts['spec'] = new Chart(document.getElementById('specChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: specs.map(s => s.specialization),
+                    datasets: [{
+                        data: specs.map(s => s.count),
+                        backgroundColor: colors.slice(0, specs.length)
+                    }]
+                },
+                options: { plugins: { legend: { position: 'bottom' } } }
+            });
+        },
+        renderStatus(breakdown) {
+            this.destroyChart('status');
+            this.charts['status'] = new Chart(document.getElementById('statusChart'), {
+                type: 'bar',
+                data: {
+                    labels: breakdown.map(b => b.status),
+                    datasets: [{
+                        data: breakdown.map(b => b.count),
+                        backgroundColor: ['#0d6efd', '#198754', '#dc3545', '#ffc107']
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        },
+        renderDoctors(doctors) {
+            this.destroyChart('doctors');
+            this.charts['doctors'] = new Chart(document.getElementById('doctorChart'), {
+                type: 'bar',
+                data: {
+                    labels: doctors.map(d => 'Dr. ' + d.name),
+                    datasets: [{
+                        label: 'Appointments',
+                        data: doctors.map(d => d.count),
+                        backgroundColor: '#0dcaf0'
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true } }
+                }
+            });
+        }
+    }
+});
+app.mount('#app');
+</script>
+{% endraw %}
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js');
+    });
+  }
+</script>
+</body>
+</html>

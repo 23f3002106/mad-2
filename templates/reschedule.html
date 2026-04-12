@@ -41,7 +41,14 @@ const app = Vue.createApp({
     methods: {
         selectSlot(id) {
             fetch(`/api/reschedule_confirm/${this.appt_id}/${id}`)
-                .then(() => window.location.href = '/patient');
+                .then(res => res.json())
+                .then(data => {
+                    if (data.error) {
+                        alert(data.error);
+                    } else {
+                        window.location.href = '/patient';
+                    }
+                });
         }
     }
 });

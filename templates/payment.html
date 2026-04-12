@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Payment</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3"></script>
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0d6efd">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="HospitalApp">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+</head>
+<body>
+{% raw %}
+<div id="app" class="container mt-4" style="max-width: 560px;">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Payment</h2>
+        <a href="/patient" class="btn btn-secondary btn-sm">Back</a>
+    </div>
+
+    <!-- Loading -->
+    <div v-if="loading" class="text-center py-5">
+        <div class="spinner-border text-primary"></div>
+    </div>
+
+    <!-- Already paid -->
+    <div v-else-if="alreadyPaid" class="card p-4 shadow-sm text-center">
+        <div class="mb-3" style="font-size:3rem;">✅</div>
+        <h4 class="text-success">Already Paid</h4>
+        <p class="text-muted">Payment of <strong>₹{{ details.amount }}</strong> was recorded on {{ details.paid_on }}.</p>
+        <p><strong>Transaction ID:</strong> {{ details.transaction_id }}</p>
+        <a href="/patient" class="btn btn-primary mt-2">Back to Dashboard</a>
+    </div>
+
+    <!-- Payment form -->
+    <div v-else>
+
+        <!-- Appointment summary -->
+        <div class="card p-3 shadow-sm mb-3 bg-light">
+            <h6 class="text-muted mb-2">Appointment Summary</h6>
+            <p class="mb-1"><strong>Doctor:</strong> Dr. {{ details.doctor }}</p>
+            <p class="mb-1"><strong>Date:</strong> {{ details.date }}</p>
+            <p class="mb-1"><strong>Diagnosis:</strong> {{ details.diagnosis || 'N/A' }}</p>
+            <p class="mb-0"><strong>Amount Due:</strong>
+                <span class="fs-5 text-success fw-bold"> ₹{{ details.amount }}</span>
+            </p>
+        </div>
+
+        <!-- Card details (dummy) -->
+        <div class="card p-4 shadow">
+            <h5 class="mb-3">Card Details</h5>
+
+            <label class="form-label">Cardholder Name</label>
+            <input v-model="card.name" class="form-control mb-3" placeholder="Name on card">
+
+            <label class="form-label">Card Number</label>
+            <input v-model="card.number" class="form-control mb-3" placeholder="1234 5678 9012 3456"
+                maxlength="19" @input="formatCard">
+
+            <div class="row">
+                <div class="col-6">
+                    <label class="form-label">Expiry</label>
+                    <input v-model="card.expiry" class="form-control mb-3" placeholder="MM/YY" maxlength="5">
+                </div>
+                <div class="col-6">
+                    <label class="form-label">CVV</label>
+                    <input v-model="card.cvv" class="form-control mb-3" placeholder="***" maxlength="3" type="password">
+                </div>
+            </div>
+
+            <div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+            <div v-if="processing" class="alert alert-info py-2">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="spinner-border spinner-border-sm"></div>
+                    Processing payment...
+                </div>
+            </div>
+
+            <button @click="pay" class="btn btn-success w-100 mt-1" :disabled="processing">
+                Pay ₹{{ details.amount }}
+            </button>
+
+            <p class="text-muted text-center mt-3 mb-0" style="font-size:0.8rem;">
+                🔒 This is a dummy payment module. No real transaction is made.
+            </p>
+        </div>
+    </div>
+
+    <!-- Success modal -->
+    <div v-if="success" class="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center"
+        style="background:rgba(0,0,0,0.5); z-index:9999;">
+        <div class="card p-4 text-center shadow-lg" style="max-width:380px;">
+            <div style="font-size:3.5rem;">🎉</div>
+            <h4 class="text-success mt-2">Payment Successful!</h4>
+            <p class="text-muted">Amount paid: <strong>₹{{ details.amount }}</strong></p>
+            <p><strong>Transaction ID:</strong><br>
+                <code>{{ transactionId }}</code>
+            </p>
+            <a href="/patient" class="btn btn-primary w-100 mt-2">Back to Dashboard</a>
+        </div>
+    </div>
+
+</div>
+
+<script>
+const app = Vue.createApp({
+    data() {
+        return {
+            loading: true,
+            alreadyPaid: false,
+            success: false,
+            processing: false,
+            error: '',
+            transactionId: '',
+            details: {},
+            card: { name: '', number: '', expiry: '', cvv: '' },
+            appointment_id: window.location.pathname.split('/').pop()
+        }
+    },
+    mounted() {
+        fetch('/api/payment/' + this.appointment_id)
+            .then(res => res.json())
+            .then(data => {
+                this.details = data;
+                this.alreadyPaid = data.paid;
+                this.loading = false;
+            });
+    },
+    methods: {
+        formatCard() {
+            let v = this.card.number.replace(/\D/g, '').substring(0, 16);
+            this.card.number = v.replace(/(.{4})/g, '$1 ').trim();
+        },
+        validate() {
+            if (!this.card.name.trim()) return 'Please enter cardholder name.';
+            if (this.card.number.replace(/\s/g, '').length < 16) return 'Please enter a valid 16-digit card number.';
+            if (!this.card.expiry.match(/^\d{2}\/\d{2}$/)) return 'Please enter expiry as MM/YY.';
+            if (this.card.cvv.length < 3) return 'Please enter a valid 3-digit CVV.';
+            return null;
+        },
+        pay() {
+            this.error = this.validate();
+            if (this.error) return;
+            this.processing = true;
+
+            // Simulate network delay
+            setTimeout(() => {
+                fetch('/api/pay/' + this.appointment_id, { method: 'POST' })
+                    .then(res => res.json())
+                    .then(data => {
+                        this.processing = false;
+                        if (data.error) {
+                            this.error = data.error;
+                        } else {
+                            this.transactionId = data.transaction_id;
+                            this.success = true;
+                        }
+                    });
+            }, 1500);
+        }
+    }
+});
+app.mount('#app');
+</script>
+{% endraw %}
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js');
+    });
+  }
+</script>
+</body>
+</html>

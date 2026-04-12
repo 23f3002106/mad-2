@@ -5,6 +5,14 @@
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <script src="https://unpkg.com/vue@3"></script>
+    <!-- PWA -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0d6efd">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="HospitalApp">
+    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 </head>
 <body>
 {% raw %}
@@ -43,6 +51,9 @@
         <a href="/search_doctor" class="btn btn-info">Search Doctor</a>
         <a href="/search_patient" class="btn btn-warning">Search Patient</a>
         <a href="/appointments" class="btn btn-secondary">View Appointments</a>
+
+        <a href="/analytics" class="btn btn-dark">Analytics</a>
+        <a href="/reports" class="btn btn-danger">Monthly Reports</a>
         <a href="/logout" class="btn btn-danger">Logout</a>
     </div>
 
@@ -71,5 +82,14 @@ app.mount('#app');
 </script>
 
 {% endraw %}
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/service-worker.js')
+        .then(reg => console.log('SW registered:', reg.scope))
+        .catch(err => console.log('SW error:', err));
+    });
+  }
+</script>
 </body>
 </html>
